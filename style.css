@@ -36,23 +36,24 @@ textarea { width: 100%; padding: 12px; font-size: 20px; resize: vertical; displa
 .red { background: var(--red-bg); color: var(--red); }
 .yellow { background: var(--yellow-bg); color: var(--yellow); }
 .tag { display: inline-block; font-size: 15px; font-weight: 700; border: 1.5px solid currentColor; border-radius: 6px; padding: 0 7px; margin-right: 8px; vertical-align: 2px; }
-.late { font-weight: 700; }
+.late, .words .note { font-weight: 700; }
 .fix { flex: none; text-decoration: underline; font-size: 17px; }
 .actions { display: flex; flex-wrap: wrap; gap: 10px; padding: 10px 12px 12px; }
 .actions button { flex: 1 1 40%; }
 .bar { display: flex; gap: 10px; } .bar button { flex: 1; min-height: 48px; }
 .empty { color: var(--sub); padding: 24px 0; text-align: center; }
-.top { display: flex; } .top .body { flex: 1; min-width: 0; padding-left: 4px; }
-.pick { flex: none; width: 56px; margin: 0; display: grid; place-items: center; cursor: pointer; }
-.pick input { width: 30px; height: 30px; margin: 0; accent-color: var(--green); }
+.top { display: flex; align-items: center; }
+.pick { flex: 1; min-width: 0; margin: 0; display: flex; align-items: center; padding-left: 13px; font-weight: 400; cursor: pointer; } .pick .body { flex: 1; min-width: 0; }
+button.fix { flex: none; border: 0; background: none; color: inherit; font-weight: 400; padding: 8px 16px; align-self: stretch; }
+.pick input { flex: none; width: 30px; height: 30px; margin: 0; accent-color: var(--green); }
 .nowrap { white-space: nowrap; }
 .item.picked { border-color: var(--green); box-shadow: 0 0 0 2px var(--green); }
 .group { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin: 24px 0 8px; } .group h2 { margin: 0; min-width: 0; }
 .group button { flex: none; min-height: 48px; font-size: 17px; }
 #pick_all { width: 100%; margin-top: 16px; }
 #pick_bar { position: fixed; inset: auto 0 0; background: #fff; border-top: 2px solid var(--green); padding: 10px 12px env(safe-area-inset-bottom); z-index: 4; }
-#pick_bar .bar { align-items: center; } #pick_bar .bar b { flex: 1; } #pick_bar .actions { padding: 10px 0 12px; }
-#app.picking { padding-bottom: calc(230px + env(safe-area-inset-bottom)); }
+#pick_bar .bar { align-items: center; } #pick_bar .bar b { flex: 1; } #pick_note, #pick_done { width: 100%; min-height: 56px; font-size: 20px; margin-top: 10px; } #pick_note { padding: 8px 12px; } #pick_done { margin-bottom: 12px; }
+#app.picking { padding-bottom: calc(240px + env(safe-area-inset-bottom)); }
 nav { position: fixed; inset: auto 0 0; display: flex; gap: 10px; background: #fff; border-top: 1px solid var(--line); padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); }
 nav button { flex: 1; font-size: 19px; } nav [aria-current=page] { background: #dcebe6; border-color: var(--green); color: var(--green); }
 dialog { border: 0; border-radius: 18px; padding: 4px 18px 20px; width: min(92vw, 520px); color: inherit; } dialog::backdrop { background: rgba(0, 0, 0, .5); }

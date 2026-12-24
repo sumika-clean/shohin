@@ -47,8 +47,12 @@
             <button id="send" class="main" type="button">送る</button>
         </section>
         <section id="waiting" hidden>
-            <h2>この施設で、まだ補充されていない物</h2>
+            <h2>この施設で、まだ買っていない物</h2>
             <div id="waiting_items"></div>
+        </section>
+        <section id="recent" hidden>
+            <h2>この施設で、最近買った物</h2>
+            <div id="recent_items"></div>
         </section>
     </main>
 
@@ -62,7 +66,8 @@
 
     <div id="pick_bar" hidden>
         <div class="bar"><b id="pick_count" role="status"></b><button id="pick_stop" type="button">やめる</button></div>
-        <div id="pick_actions" class="actions"></div>
+        <input id="pick_note" type="text" maxlength="200" autocomplete="off" aria-label="備考" placeholder="備考（例：じんの車、倉庫の棚）">
+        <button id="pick_done" class="main" type="button"></button>
     </div>
     <nav id="nav"><button id="tab_report" type="button">報告する</button><button id="tab_list" type="button">買い物リスト</button></nav>
 </div>
@@ -72,6 +77,8 @@
         <h2>直す</h2>
         <label for="edit_text">文章</label>
         <textarea id="edit_text" rows="3" maxlength="200" required></textarea>
+        <div id="note_part"><label for="edit_note">備考（どこにあるかなど）</label>
+        <textarea id="edit_note" rows="2" maxlength="200" placeholder="例：じんの車、倉庫の棚"></textarea></div>
         <fieldset><legend>色</legend>
             <label><input type="radio" name="color" value="赤"><span class="red">ない</span></label>
             <label><input type="radio" name="color" value="黄"><span class="yellow">少ない</span></label>

@@ -143,20 +143,22 @@ function render_report() {
     $("preview_title").textContent = "この" + items.length + "件で送ります";
     $("preview_items").replaceChildren(...items.map((it) => {
         const card = el("div", "item");
-        const b = make_body(it.text, it.color, [], "直す");
-        b.onclick = () => open_editor(it, "この1件を消す",
+        const b = make_body(it, [], "直す");
+        b.onclick = () => open_editor(it, "この1件を消す", false,
             (text, color) => { saved.fixes[it.key] = { text, color }; draft_changed(); },
             () => { saved.fixes[it.key] = { removed: true }; draft_changed(); });
         card.append(b);
         return card;
     }));
-    const waiting = sort_items(view_items().filter((it) => it.facility === saved.facility));
-    $("waiting").hidden = !waiting.length;
-    $("waiting_items").replaceChildren(...waiting.map((it) => {
-        const card = el("div", "item");
-        card.append(make_body(it.text, it.color, [describe(it)]));
-        return card;
-    }));
+    const here = view_items().filter((it) => it.facility === saved.facility);
+    for (const [id, list] of [["waiting", sort_items(here.filter(is_new))], ["recent", sort_bought(here.filter((it) => !is_new(it)))]]) {
+        $(id).hidden = !list.length;
+        $(id + "_items").replaceChildren(...list.map((it) => {
+            const card = el("div", "item");
+            card.append(make_body(it, [describe(it)]));
+            return card;
+        }));
+    }
 }
 
 function draft_changed() {
@@ -220,51 +222,48 @@ function short_date(t) {
 
 function san(name) { return /さん$/.test(name) ? name : name + "さん"; }
 
+function is_new(it) { return it.state === "未購入"; }
+
+function sort_bought(items) { return items.slice().sort((a, b) => (a.bought_at < b.bought_at ? 1 : -1)); }
+
 function describe(it) {
-    const state = { "買い出し中": san(it.buyer) + "が買い出し中", "車にある": san(it.buyer) + "の車にある" }[it.state] || it.state;
-    return state + "（" + short_date(it.reported_at) + " " + san(it.reporter) + "が報告）";
+    return is_new(it) ? short_date(it.reported_at) + " " + san(it.reporter) + "が報告" : short_date(it.bought_at) + " " + san(it.buyer) + "が買った";
 }
 
-function make_body(text, color, lines, fix) {
+function make_body(it, lines, fix) {
+    const color = it.state === "買った" ? "" : it.color;  // 買い終わった物は急ぎに見せない
     const b = el(fix ? "button" : "div", "body " + ({ "赤": "red", "黄": "yellow" }[color] || ""));
     if (fix) b.type = "button";
     const words = el("span", "words");
     const main = el("b");
     if (color) main.append(el("span", "tag", color === "赤" ? "ない" : "少ない"));
-    main.append(text);
-    words.append(main, ...lines.map((x) => el("small", "", x)));
+    main.append(it.text);
+    words.append(main);
+    if (it.note) words.append(el("small", "note", "備考：" + it.note));
+    words.append(...lines.map((x) => el("small", "", x)));
     b.append(words);
     if (fix) b.append(el("span", "fix", fix));
     return b;
 }
 
-// それぞれのボタンを押せる条件と、押した後の見え方
-const STEPS = {
-    go: { label: "買いに行く", to: "買い出し中", can: (it) => it.state === "未購入", next: (it) => ({ ...it, state: "買い出し中", buyer: saved.actor, late_days: 0 }) },
-    bought: { label: "買った", to: "車にある", can: (it) => it.state === "買い出し中" && it.buyer === saved.actor, next: (it) => ({ ...it, state: "車にある", late_days: 0 }) },
-    done: { label: "補充した", to: "補充済み", can: () => true, next: () => null }
-};
+function now_text() { return new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 19).replace("T", " "); }
 
-function take_step(name, items) {
-    const step = STEPS[name];
-    const count = items.length > 1 ? items.length + "件を" : "";
-    act(name, items, count + "「" + step.to + "」にしました", {}, step.next, { action: "undo", from: step.to });
+function mark_bought(items, note) {
+    act("bought", items, (items.length > 1 ? items.length + "件を" : "") + "「買った」にしました", { note },
+        (it) => ({ ...it, state: "買った", buyer: saved.actor, bought_at: now_text(), late_days: 0, note: note || it.note }), undo_of(items));
 }
 
-function step_back(it) {
-    return it.state === "車にある" ? { ...it, state: "買い出し中" } : { ...it, state: "未購入", buyer: "" };
+// 元に戻す時は、備考も押す前の内容に戻す
+function undo_of(items) {
+    return { action: "undo", notes: Object.fromEntries(items.map((it) => [it.id, it.note])) };
 }
 
 function make_card(it) {
     const card = el("article", "item" + (picked.has(it.id) ? " picked" : ""));
-    const body = make_body(it.text, it.color, [describe(it)], "直す");
-    if (it.late_days) {
-        body.firstChild.append(el("small", "late", "⚠ " + (it.state === "車にある" ? "車に積んだまま" : "未購入のまま") + it.late_days + "日たちました"));
-    }
-    body.onclick = () => open_editor(it, "この報告を削除する",
-        (text, color) => act("edit", [it], "直しました", { text, color }, (x) => ({ ...x, text, color })),
-        () => act("delete", [it], "削除しました", {}, () => null, { action: "undelete" }));
-    const pick = el("label", "pick " + ({ "赤": "red", "黄": "yellow" }[it.color] || ""));
+    const body = make_body(it, [describe(it)]);
+    if (it.late_days) body.firstChild.append(el("small", "late", "⚠ " + it.late_days + "日たちました"));
+    // 文章のどこを押しても選べる。直すのは右の「直す」だけ
+    const pick = el("label", "pick");
     const box = el("input");
     box.type = "checkbox";
     box.id = "pick_" + it.id;
@@ -276,16 +275,20 @@ function make_card(it) {
         const again = $("pick_" + it.id);
         if (again) again.focus({ preventScroll: true });
     };
-    pick.append(box);
-    const top = el("div", "top");
-    top.append(pick, body);
-    const row = el("div", "actions");
-    const add = (label, main, run) => row.append(make_button(label, main, run));
-    for (const name of ["go", "bought"]) if (STEPS[name].can(it)) add(STEPS[name].label, true, () => take_step(name, [it]));
-    add("補充した", it.state === "車にある", () => take_step("done", [it]));
-    if (it.state !== "未購入") add("元に戻す", false, () => act("undo", [it], "元に戻しました", { from: it.state }, step_back));
-    card.append(top, row);
+    pick.append(box, body);
+    const fix = make_button("直す", false, () => edit_item(it));
+    fix.className = "fix";
+    fix.setAttribute("aria-label", it.text + "を直す");
+    const top = el("div", "top " + ({ "赤": "red", "黄": "yellow" }[it.color] || ""));
+    top.append(pick, fix);
+    card.append(top);
     return card;
+}
+
+function edit_item(it) {
+    open_editor(it, "この報告を削除する", true,
+        (text, color, note) => act("edit", [it], "直しました", { text, color, note }, (x) => ({ ...x, text, color, note })),
+        () => act("delete", [it], "削除しました", {}, () => null, { action: "undelete" }));
 }
 
 function make_button(label, main, run) {
@@ -300,38 +303,35 @@ function pick_items(items, on) {
     render_list();
 }
 
-// 選んでいる間は、下のメニューの代わりに、まとめて押すボタンを出す
+// 選んでいる間は、下のメニューの代わりに、備考の欄と「買った」を出す
 function render_pick_bar(items) {
     const mine = items.filter((it) => picked.has(it.id));
     const on = mine.length > 0;
+    if (!on) $("pick_note").value = "";
     $("pick_bar").hidden = !on;
     $("nav").hidden = on;
     $("app").classList.toggle("picking", on);
     $("pick_count").textContent = mine.length + "件を選択中";
-    const buttons = ["go", "bought", "done"].map((name) => [name, mine.filter(STEPS[name].can)]).filter(([, list]) => list.length);
-    $("pick_actions").replaceChildren(...buttons.map(([name, list]) =>
-        make_button(STEPS[name].label + (list.length < mine.length ? list.length + "件" : ""), name !== "done" || buttons.length === 1, () => take_step(name, list))));
+    $("pick_done").textContent = mine.length + "件を買った";
+    $("pick_done").onclick = () => mark_bought(mine, $("pick_note").value.trim());
 }
 $("pick_stop").addEventListener("click", () => { picked.clear(); render_list(); });
 
 function make_history_card(it) {
     const card = el("article", "item");
+    const body = make_body(it, [describe(it)], "直す");
+    body.onclick = () => edit_item(it);
     const row = el("div", "actions");
-    const b = el("button", "", "元に戻す");
-    b.type = "button";
-    b.onclick = () => act("undo", [it], "買い物リストに戻しました", { from: "補充済み" });
-    row.append(b);
-    card.append(make_body(it.text, it.color, [
-        short_date(it.done_at) + " " + san(it.done_by) + "が補充", short_date(it.reported_at) + " " + san(it.reporter) + "が報告"
-    ]), row);
+    row.append(make_button("買っていないに戻す", false, () => act("undo", [it], "買い物リストに戻しました", {}, (x) => ({ ...x, state: "未購入", note: "" }))));
+    card.append(body, row);
     return card;
 }
 
 function render_list() {
     fill_select($("filter"), saved.data.facilities, filter, "すべての施設");
-    $("history").textContent = show_history ? "買い物リストに戻る" : "履歴を見る";
+    $("history").textContent = show_history ? "リストに戻る" : "買った物";
     $("reload").textContent = pending.length ? "記録しています…" : "最新にする";
-    const source = show_history ? history_items || [] : sort_items(view_items());
+    const source = show_history ? history_items || [] : sort_items(view_items().filter(is_new));
     const items = source.filter((it) => !filter || it.facility === filter);
     // 見えていない物を、選んだままにしない
     const shown = new Set(!show_history && screen_name === "list" ? items.map((it) => it.id) : []);
@@ -362,7 +362,7 @@ function render_list() {
     $("pick_all").onclick = () => pick_items(items, !every);
     render_pick_bar(show_history ? [] : items);
     if (!nodes.length) {
-        nodes.push(el("p", "empty", show_history ? (history_items ? "履歴はまだありません" : "読み込んでいます…") : "買う物はありません"));
+        nodes.push(el("p", "empty", show_history ? (history_items ? "買った物はまだありません" : "読み込んでいます…") : "買う物はありません"));
     }
     $("list_items").replaceChildren(...nodes);
 }
@@ -385,9 +385,15 @@ async function act(action, items, message, extra, next, undo, before) {
     const op = { missed: [], failed: false, results: new Map(next ? items.map((it) => [it.id, next(it)]) : []) };
     pending.push(op);
     picked.clear();
-    if (show_history) history_items = (history_items || []).filter((x) => !items.some((it) => it.id === x.id));
+    // 「買った物」の画面では、直した物はその場で変え、戻した物・消した物は外す
+    if (show_history) {
+        history_items = (history_items || []).flatMap((x) => {
+            if (!items.some((it) => it.id === x.id)) return [x];
+            return action === "edit" ? [next(x)] : [];
+        });
+    }
     show_error("notice", "");
-    show_toast(message, undo && (() => act(undo.action, items, "元に戻しました", { from: undo.from }, (it) => it, null, op)));
+    show_toast(message, undo && (() => act(undo.action, items, "元に戻しました", { notes: undo.notes }, (it) => it, null, op)));
     render();
     let problem = "";
     try {
@@ -430,9 +436,11 @@ $("reload").addEventListener("click", async () => {
 
 // ---------- 直す画面・お知らせ・共通 ----------
 
-function open_editor(it, remove_label, on_save, on_remove) {
+function open_editor(it, remove_label, with_note, on_save, on_remove) {
     if (busy) return;
     $("edit_text").value = it.text;
+    $("edit_note").value = it.note || "";
+    $("note_part").hidden = !with_note;
     for (const r of $("edit_form").elements.color) r.checked = r.value === it.color;
     $("edit_remove").textContent = remove_label;
     $("edit_remove").onclick = () => { $("editor").close(); on_remove(); };
@@ -444,7 +452,7 @@ $("edit_form").addEventListener("submit", (e) => {
     const text = $("edit_text").value.replace(/[\r\n]+/g, " ").trim();
     if (!text) return;
     $("editor").close();
-    edit_done(text, $("edit_form").elements.color.value);
+    edit_done(text, $("edit_form").elements.color.value, $("edit_note").value.replace(/[\r\n]+/g, " ").trim());
 });
 $("edit_cancel").addEventListener("click", () => $("editor").close());
 
@@ -489,7 +497,7 @@ function render() {
     $("app").hidden = !ready;
     if (!ready) return render_login();
     const is_list = screen_name === "list";
-    $("title").textContent = is_list ? (show_history ? "履歴" : "買い物リスト") : "報告する";
+    $("title").textContent = is_list ? (show_history ? "買った物" : "買い物リスト") : "報告する";
     document.title = $("title").textContent;
     $("me").textContent = saved.actor;
     $("me").setAttribute("aria-label", saved.actor + "。押すと名前を選び直せます");
