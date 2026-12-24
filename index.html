@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#1f5c4d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="消耗品">
+<title>消耗品リスト</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="login" hidden>
+    <h1>消耗品リスト</h1>
+    <p id="install_hint" class="hint" hidden></p>
+    <form id="word_form">
+        <label for="word">合言葉</label>
+        <input id="word" type="password" autocomplete="off" autocapitalize="off" required>
+        <label class="check"><input id="show_word" type="checkbox"> 文字を見せる</label>
+        <button class="main" type="submit">次へ</button>
+    </form>
+    <section id="name_step" hidden>
+        <h2>あなたの名前を選んでください</h2>
+        <div id="names"></div>
+    </section>
+    <p id="login_error" class="error" role="alert" hidden></p>
+</main>
+
+<div id="app" hidden>
+    <header><h1 id="title"></h1><button id="me" type="button"></button></header>
+    <p id="notice" class="error" role="alert" hidden></p>
+
+    <main id="report">
+        <label for="facility">施設</label>
+        <select id="facility"></select>
+        <label for="text">足りない物</label>
+        <p id="text_tip" class="tip"><b class="red">ない</b> <b class="yellow">残り少し</b> も書くと、急ぎの物が分かります。品名だけだと色が付かず、上に出ません。</p>
+        <textarea id="text" aria-describedby="text_tip" rows="4" placeholder="例：食器用洗剤&#10;　　スポンジ&#10;　　45ゴミ袋&#10;　　サニタリー袋　など"></textarea>
+        <section id="preview" hidden>
+            <h2 id="preview_title"></h2>
+            <div id="preview_items"></div>
+            <p id="send_error" class="error" role="alert" hidden></p>
+            <button id="send" class="main" type="button">送る</button>
+        </section>
+        <section id="waiting" hidden>
+            <h2>この施設で、まだ補充されていない物</h2>
+            <div id="waiting_items"></div>
+        </section>
+    </main>
+
+    <main id="list" hidden>
+        <div class="bar"><button id="history" type="button"></button><button id="reload" type="button">最新にする</button></div>
+        <label for="filter">施設</label>
+        <select id="filter"></select>
+        <div id="list_items"></div>
+    </main>
+
+    <nav><button id="tab_report" type="button">報告する</button><button id="tab_list" type="button">買い物リスト</button></nav>
+</div>
+
+<dialog id="editor">
+    <form id="edit_form">
+        <h2>直す</h2>
+        <label for="edit_text">文章</label>
+        <textarea id="edit_text" rows="3" maxlength="200" required></textarea>
+        <fieldset><legend>色</legend>
+            <label><input type="radio" name="color" value="赤"><span class="red">ない</span></label>
+            <label><input type="radio" name="color" value="黄"><span class="yellow">少ない</span></label>
+            <label><input type="radio" name="color" value=""><span>色なし</span></label>
+        </fieldset>
+        <button class="main" type="submit">決定</button>
+        <button id="edit_remove" class="danger" type="button">削除</button>
+        <button id="edit_cancel" type="button">やめる</button>
+    </form>
+</dialog>
+<div id="toast" role="status" hidden><span></span><button type="button">元に戻す</button></div>
+<script src="config.js"></script>
+<script src="parse.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
