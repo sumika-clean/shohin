@@ -56,10 +56,15 @@
         <div class="bar"><button id="history" type="button"></button><button id="reload" type="button">最新にする</button></div>
         <label for="filter">施設</label>
         <select id="filter"></select>
+        <button id="pick_all" type="button"></button>
         <div id="list_items"></div>
     </main>
 
-    <nav><button id="tab_report" type="button">報告する</button><button id="tab_list" type="button">買い物リスト</button></nav>
+    <div id="pick_bar" hidden>
+        <div class="bar"><b id="pick_count" role="status"></b><button id="pick_stop" type="button">やめる</button></div>
+        <div id="pick_actions" class="actions"></div>
+    </div>
+    <nav id="nav"><button id="tab_report" type="button">報告する</button><button id="tab_list" type="button">買い物リスト</button></nav>
 </div>
 
 <dialog id="editor">

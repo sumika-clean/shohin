@@ -16,6 +16,9 @@ let filter = "";
 let show_history = false;
 let history_items = null;
 let busy = false;
+const picked = new Set();   // まとめて押すために選んだ物
+const pending = [];         // 画面には出したが、まだ記録中の操作
+let queue = Promise.resolve();
 let edit_done = null;
 let toast_timer = 0;
 let request_no = 0;
@@ -66,8 +69,15 @@ async function call(action, extra) {
     return res;
 }
 
+// 書き込みは押した順に1つずつ送る
+function in_order(work) {
+    const p = queue.then(work);
+    queue = p.catch(() => {});
+    return p;
+}
+
 async function refresh() {
-    if (!saved.token || busy) return;
+    if (!saved.token || busy || pending.length) return;
     try {
         if (screen_name === "list" && show_history) history_items = (await call("history", { facility: filter })).items;
         else await call("list");
@@ -140,7 +150,7 @@ function render_report() {
         card.append(b);
         return card;
     }));
-    const waiting = sort_items(saved.data.items.filter((it) => it.facility === saved.facility));
+    const waiting = sort_items(view_items().filter((it) => it.facility === saved.facility));
     $("waiting").hidden = !waiting.length;
     $("waiting_items").replaceChildren(...waiting.map((it) => {
         const card = el("div", "item");
@@ -181,7 +191,7 @@ $("send").addEventListener("click", async () => {
     $("send").textContent = "送っています…";
     show_error("send_error", "");
     try {
-        await call("report", { facility: saved.facility, items, send_id: saved.send_id });
+        await in_order(() => call("report", { facility: saved.facility, items, send_id: saved.send_id }));
         Object.assign(saved, { draft: "", fixes: {}, send_id: "", send_sig: "" });
         save();
         $("send").textContent = "送る";
@@ -228,36 +238,88 @@ function make_body(text, color, lines, fix) {
     return b;
 }
 
+// それぞれのボタンを押せる条件と、押した後の見え方
+const STEPS = {
+    go: { label: "買いに行く", to: "買い出し中", can: (it) => it.state === "未購入", next: (it) => ({ ...it, state: "買い出し中", buyer: saved.actor, late_days: 0 }) },
+    bought: { label: "買った", to: "車にある", can: (it) => it.state === "買い出し中" && it.buyer === saved.actor, next: (it) => ({ ...it, state: "車にある", late_days: 0 }) },
+    done: { label: "補充した", to: "補充済み", can: () => true, next: () => null }
+};
+
+function take_step(name, items) {
+    const step = STEPS[name];
+    const count = items.length > 1 ? items.length + "件を" : "";
+    act(name, items, count + "「" + step.to + "」にしました", {}, step.next, { action: "undo", from: step.to });
+}
+
+function step_back(it) {
+    return it.state === "車にある" ? { ...it, state: "買い出し中" } : { ...it, state: "未購入", buyer: "" };
+}
+
 function make_card(it) {
-    const card = el("article", "item");
+    const card = el("article", "item" + (picked.has(it.id) ? " picked" : ""));
     const body = make_body(it.text, it.color, [describe(it)], "直す");
     if (it.late_days) {
         body.firstChild.append(el("small", "late", "⚠ " + (it.state === "車にある" ? "車に積んだまま" : "未購入のまま") + it.late_days + "日たちました"));
     }
     body.onclick = () => open_editor(it, "この報告を削除する",
-        (text, color) => act("edit", it, "直しました", null, { text, color }),
-        () => act("delete", it, "削除しました", "undelete"));
-    const row = el("div", "actions");
-    const add = (label, main, run) => {
-        const b = el("button", main ? "main" : "", label);
-        b.type = "button";
-        b.onclick = run;
-        row.append(b);
+        (text, color) => act("edit", [it], "直しました", { text, color }, (x) => ({ ...x, text, color })),
+        () => act("delete", [it], "削除しました", {}, () => null, { action: "undelete" }));
+    const pick = el("label", "pick " + ({ "赤": "red", "黄": "yellow" }[it.color] || ""));
+    const box = el("input");
+    box.type = "checkbox";
+    box.id = "pick_" + it.id;
+    box.checked = picked.has(it.id);
+    box.setAttribute("aria-label", it.text + "を選ぶ");
+    box.onchange = () => {
+        if (box.checked) picked.add(it.id); else picked.delete(it.id);
+        render_list();
+        const again = $("pick_" + it.id);
+        if (again) again.focus({ preventScroll: true });
     };
-    if (it.state === "未購入") add("買いに行く", true, () => act("go", it, "「買い出し中」にしました", "undo", {}, "買い出し中"));
-    if (it.state === "買い出し中" && it.buyer === saved.actor) add("買った", true, () => act("bought", it, "あなたの車にある扱いにしました", "undo", {}, "車にある"));
-    add("補充した", it.state === "車にある", () => act("done", it, "補充済みにしました", "undo", {}, "補充済み"));
-    if (it.state !== "未購入") add("元に戻す", false, () => act("undo", it, "元に戻しました", null, { from: it.state }));
-    card.append(body, row);
+    pick.append(box);
+    const top = el("div", "top");
+    top.append(pick, body);
+    const row = el("div", "actions");
+    const add = (label, main, run) => row.append(make_button(label, main, run));
+    for (const name of ["go", "bought"]) if (STEPS[name].can(it)) add(STEPS[name].label, true, () => take_step(name, [it]));
+    add("補充した", it.state === "車にある", () => take_step("done", [it]));
+    if (it.state !== "未購入") add("元に戻す", false, () => act("undo", [it], "元に戻しました", { from: it.state }, step_back));
+    card.append(top, row);
     return card;
 }
+
+function make_button(label, main, run) {
+    const b = el("button", main ? "main" : "", label);
+    b.type = "button";
+    b.onclick = run;
+    return b;
+}
+
+function pick_items(items, on) {
+    for (const it of items) if (on) picked.add(it.id); else picked.delete(it.id);
+    render_list();
+}
+
+// 選んでいる間は、下のメニューの代わりに、まとめて押すボタンを出す
+function render_pick_bar(items) {
+    const mine = items.filter((it) => picked.has(it.id));
+    const on = mine.length > 0;
+    $("pick_bar").hidden = !on;
+    $("nav").hidden = on;
+    $("app").classList.toggle("picking", on);
+    $("pick_count").textContent = mine.length + "件を選択中";
+    const buttons = ["go", "bought", "done"].map((name) => [name, mine.filter(STEPS[name].can)]).filter(([, list]) => list.length);
+    $("pick_actions").replaceChildren(...buttons.map(([name, list]) =>
+        make_button(STEPS[name].label + (list.length < mine.length ? list.length + "件" : ""), name !== "done" || buttons.length === 1, () => take_step(name, list))));
+}
+$("pick_stop").addEventListener("click", () => { picked.clear(); render_list(); });
 
 function make_history_card(it) {
     const card = el("article", "item");
     const row = el("div", "actions");
     const b = el("button", "", "元に戻す");
     b.type = "button";
-    b.onclick = () => act("undo", it, "買い物リストに戻しました", null, { from: "補充済み" });
+    b.onclick = () => act("undo", [it], "買い物リストに戻しました", { from: "補充済み" });
     row.append(b);
     card.append(make_body(it.text, it.color, [
         short_date(it.done_at) + " " + san(it.done_by) + "が補充", short_date(it.reported_at) + " " + san(it.reporter) + "が報告"
@@ -268,42 +330,88 @@ function make_history_card(it) {
 function render_list() {
     fill_select($("filter"), saved.data.facilities, filter, "すべての施設");
     $("history").textContent = show_history ? "買い物リストに戻る" : "履歴を見る";
-    const source = show_history ? history_items || [] : sort_items(saved.data.items);
+    $("reload").textContent = pending.length ? "記録しています…" : "最新にする";
+    const source = show_history ? history_items || [] : sort_items(view_items());
     const items = source.filter((it) => !filter || it.facility === filter);
+    // 見えていない物を、選んだままにしない
+    const shown = new Set(!show_history && screen_name === "list" ? items.map((it) => it.id) : []);
+    for (const id of [...picked]) if (!shown.has(id)) picked.delete(id);
     // シートから消された施設の物も、見えなくならないように最後に出す
     const order = [...new Set([...saved.data.facilities, ...items.map((it) => it.facility)])];
     const nodes = [];
+    let groups = 0;
     for (const name of order) {
         const mine = items.filter((it) => it.facility === name);
-        if (mine.length) nodes.push(el("h2", "", name + "（" + mine.length + "件）"), ...mine.map(show_history ? make_history_card : make_card));
+        if (!mine.length) continue;
+        groups++;
+        const head = el("div", "group");
+        const title = el("h2", "", name);
+        title.append(el("span", "nowrap", "（" + mine.length + "件）"));
+        head.append(title);
+        if (!show_history) {
+            const all = mine.every((it) => picked.has(it.id));
+            const b = make_button(all ? "選択を外す" : "全部選ぶ", false, () => pick_items(mine, !all));
+            b.setAttribute("aria-label", name + "を" + b.textContent);
+            head.append(b);
+        }
+        nodes.push(head, ...mine.map(show_history ? make_history_card : make_card));
     }
+    const every = items.every((it) => picked.has(it.id));
+    $("pick_all").hidden = show_history || groups < 2;
+    $("pick_all").textContent = every ? "全施設の選択を外す" : "全施設の" + items.length + "件を選ぶ";
+    $("pick_all").onclick = () => pick_items(items, !every);
+    render_pick_bar(show_history ? [] : items);
     if (!nodes.length) {
         nodes.push(el("p", "empty", show_history ? (history_items ? "履歴はまだありません" : "読み込んでいます…") : "買う物はありません"));
     }
     $("list_items").replaceChildren(...nodes);
 }
 
-async function act(action, it, message, undo_action, extra, undo_from) {
-    if (busy) return;
-    set_busy(true);
-    show_toast("記録しています…", null, true);
-    try {
-        await call(action, Object.assign({ id: it.id }, extra));
-        if (show_history) history_items = (history_items || []).filter((x) => x.id !== it.id);
-        show_error("notice", "");
-        show_toast(message, undo_action && (() => act(undo_action, it, "元に戻しました", null, { from: undo_from })));
-    } catch (e) {
-        hide_toast();
-        if (e.code === "conflict") {
-            await call("list").catch(() => {});
-            show_error("notice", e.message);
-        } else {
-            show_error("notice", "記録できませんでした。" + e.message + "もう一度押してください。");
+// 記録済みの内容に、記録中の操作を重ねた「今の見え方」
+function view_items() {
+    let items = saved.data.items;
+    for (const op of pending) {
+        for (const [id, after] of op.results) {
+            const at = items.findIndex((it) => it.id === id);
+            items = at < 0 ? items.concat(after || []) : [...items.slice(0, at), ...(after ? [after] : []), ...items.slice(at + 1)];
         }
+    }
+    return items;
+}
+
+// 押したらすぐ画面を変え、記録は裏で進める。記録できなかった物は元の見え方に戻して知らせる
+async function act(action, items, message, extra, next, undo, before) {
+    if (busy || !items.length) return;
+    const op = { missed: [], failed: false, results: new Map(next ? items.map((it) => [it.id, next(it)]) : []) };
+    pending.push(op);
+    picked.clear();
+    if (show_history) history_items = (history_items || []).filter((x) => !items.some((it) => it.id === x.id));
+    show_error("notice", "");
+    show_toast(message, undo && (() => act(undo.action, items, "元に戻しました", { from: undo.from }, (it) => it, null, op)));
+    render();
+    let problem = "";
+    try {
+        await in_order(async () => {
+            // 元の操作ができていなかった物は、戻す必要がない
+            const ids = items.map((it) => it.id).filter((id) => !before || !before.missed.includes(id));
+            if (!ids.length) return;
+            const missed = (await call(action, { ids, ...extra })).missed || [];
+            op.missed = missed.map((x) => x.id);
+            if (before && before.failed) return;
+            problem = missed.map((x) => "「" + items.find((it) => it.id === x.id).text + "」" + x.message).join("\n");
+        });
+    } catch (e) {
+        op.failed = true;
+        problem = "記録できませんでした。" + e.message + "もう一度押してください。";
+    }
+    pending.splice(pending.indexOf(op), 1);
+    if (problem) {
+        hide_toast();
+        show_error("notice", problem);
         scrollTo(0, 0);
     }
-    set_busy(false);
     render();
+    if (op.failed) call("list").then(render).catch(() => {});
 }
 
 $("filter").addEventListener("change", (e) => {
@@ -314,9 +422,10 @@ $("filter").addEventListener("change", (e) => {
 });
 $("history").addEventListener("click", () => { show_history = !show_history; history_items = null; render(); refresh(); });
 $("reload").addEventListener("click", async () => {
+    if (pending.length) return;
     $("reload").textContent = "確認中…";
     await refresh();
-    $("reload").textContent = "最新にする";
+    render();
 });
 
 // ---------- 直す画面・お知らせ・共通 ----------

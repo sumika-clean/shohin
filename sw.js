@@ -1,6 +1,6 @@
 "use strict";
 // 電波が無くても画面が開くように、画面の部品だけを端末に残す
-const CACHE = "shohin-2";
+const CACHE = "shohin-3";
 const FILES = ["./", "style.css", "config.js", "parse.js", "app.js", "manifest.webmanifest", "icon-192.png", "icon-180.png"];
 
 self.addEventListener("install", (e) => {
