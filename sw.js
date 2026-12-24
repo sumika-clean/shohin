@@ -1,6 +1,6 @@
 "use strict";
 // 電波が無くても画面が開くように、画面の部品だけを端末に残す
-const CACHE = "shohin-1";
+const CACHE = "shohin-2";
 const FILES = ["./", "style.css", "config.js", "parse.js", "app.js", "manifest.webmanifest", "icon-192.png", "icon-180.png"];
 
 self.addEventListener("install", (e) => {
@@ -15,7 +15,8 @@ self.addEventListener("fetch", (e) => {
     e.respondWith((async () => {
         const cache = await caches.open(CACHE);
         const saved = await cache.match(e.request, { ignoreSearch: true });
-        const fresh = fetch(e.request).then((r) => {
+        // 古い部品と新しい部品が混ざらないよう、毎回新しいか確かめる
+        const fresh = fetch(e.request, { cache: "no-cache" }).then((r) => {
             if (r.ok) cache.put(url.pathname, r.clone());
             return r;
         });

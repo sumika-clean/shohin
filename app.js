@@ -95,7 +95,6 @@ $("word_form").addEventListener("submit", async (e) => {
     set_busy(false);
     render();
 });
-$("show_word").addEventListener("change", (e) => { $("word").type = e.target.checked ? "text" : "password"; });
 $("me").addEventListener("click", () => { saved.actor = ""; save(); render(); });
 
 function render_login() {

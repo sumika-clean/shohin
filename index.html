@@ -19,8 +19,8 @@
     <p id="install_hint" class="hint" hidden></p>
     <form id="word_form">
         <label for="word">合言葉</label>
-        <input id="word" type="password" autocomplete="off" autocapitalize="off" required>
-        <label class="check"><input id="show_word" type="checkbox"> 文字を見せる</label>
+        <!-- パスワード用の欄にすると日本語を打てないため、普通の欄にする -->
+        <input id="word" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" required>
         <button class="main" type="submit">次へ</button>
     </form>
     <section id="name_step" hidden>

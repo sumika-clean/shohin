@@ -21,8 +21,7 @@ select, #word { width: 100%; min-height: 56px; padding: 8px 12px; font-size: 20p
 textarea { width: 100%; padding: 12px; font-size: 20px; resize: vertical; display: block; }
 .tip { margin: 0 0 8px; font-size: 16px; color: var(--sub); }
 .tip b { padding: 1px 7px; border-radius: 6px; }
-.check { display: flex; align-items: center; gap: 10px; font-weight: 400; min-height: 44px; margin: 4px 0; }
-.check input { width: 26px; height: 26px; }
+#word { margin-bottom: 20px; }
 #me { min-height: 44px; font-size: 17px; }
 #names { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 #names button { min-height: 64px; font-size: 21px; overflow-wrap: anywhere; }
